@@ -1,0 +1,21 @@
+{% from 'base.html' import icon %}
+{% macro heading(title, text='') %}
+<div class="pagehead"><h1>{{ title }}</h1>{% if text %}<p>{{ text }}</p>{% endif %}</div>
+{% endmacro %}
+{% macro job_card(item, saved, score=none) %}
+<article class="jobcard">
+  <div class="jobtop"><span class="companymark" aria-hidden="true">{{ item.company[0] }}</span><div><strong>{{ item.company }}</strong><small>{{ item.major }}</small></div>{% if item.sample %}<span class="pill subtle">Tin mẫu</span>{% endif %}</div>
+  <h3><a href="{{ url_for('job',job_id=item.id) }}">{{ item.title }}</a></h3>
+  <div class="tags"><span class="pill">{{ item.kind }}</span><span class="pill subtle">{{ item.location }}</span>{% if score is not none %}<span class="pill green">{{ score }}/100</span>{% endif %}</div>
+  <div class="jobfoot"><span>Hạn {{ item.deadline.strftime('%d/%m/%Y') }}</span><a href="{{ url_for('job',job_id=item.id) }}">{{ 'Đã lưu · Chi tiết' if item.id in saved else 'Xem chi tiết' }}</a></div>
+</article>
+{% endmacro %}
+{% macro matching(row) %}
+{% if row.score is not none %}
+<div class="parts">
+  {% for label, value in row.parts %}<span class="pill subtle">{{ label }} {{ value ~ '/100' if value is not none else 'chưa có dữ liệu' }}</span>{% endfor %}
+</div>
+{% endif %}
+{% if row.matched %}<p class="skillline"><b>Kỹ năng đã có</b> {{ row.matched|join(', ') }}</p>{% endif %}
+{% if row.missing %}<p class="skillline"><b>Kỹ năng cần bổ sung</b> {{ row.missing|join(', ') }}</p>{% endif %}
+{% endmacro %}

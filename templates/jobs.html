@@ -1,0 +1,56 @@
+{% extends 'base.html' %}
+{% from 'components.html' import heading, job_card, matching %}
+{% block title %}{{ detail.title if detail else 'Việc làm' }}{% endblock %}
+{% block main %}
+{% if detail %}
+<a class="backlink" href="{{ url_for('jobs') }}">Danh sách việc làm</a>
+{{ heading(detail.title, detail.company ~ ' · ' ~ detail.location ~ ' · ' ~ detail.kind) }}
+<div class="detailgrid">
+  <section class="panel"><div class="tags">{% if detail.sample %}<span class="pill">Tin tuyển dụng mẫu</span>{% endif %}<span class="pill subtle">{{ detail.major }}</span></div>
+  <h2>Mô tả công việc</h2><p class="preserve">{{ detail.description }}</p>
+  <h2>Kỹ năng yêu cầu</h2><div class="tags">{% for skill in split_skills(detail.skills) %}<span class="pill subtle">{{ skill }}</span>{% endfor %}</div>
+  <p>Hạn ứng tuyển <b>{{ detail.deadline.strftime('%d/%m/%Y') }}</b></p>
+  {% if detail.sample %}<p class="notice">Đây là vị trí minh họa. Đơn chỉ được ghi nhận trong website demo.</p>{% endif %}
+  </section>
+  <section class="panel">
+    <h2>Đối chiếu hồ sơ</h2>
+    {% if row.score is not none %}<div class="score">{{ row.score }}<small>/100</small></div>{{ matching(row) }}{% else %}<p class="muted">Cập nhật hồ sơ để xem điểm tương thích.</p><a href="{{ url_for('profile') }}">Cập nhật hồ sơ</a>{% endif %}
+    {% if g.user and g.user.role == 'student' %}
+    <form method="post" action="{{ url_for('job_action',job_id=detail.id,action='save') }}" class="spaced">{{ token() }}<button class="button outline">{{ 'Bỏ lưu việc làm' if detail.id in saved else 'Lưu việc làm' }}</button></form>
+    {% if existing %}
+    <p>Trạng thái đơn <a href="{{ url_for('applications') }}">{{ statuses[existing.status] }}</a></p>
+    {% else %}
+    <form method="post" action="{{ url_for('job_action',job_id=detail.id,action='apply') }}" class="formstack spaced">{{ token() }}
+      <label class="check"><input type="checkbox" name="consent" value="yes" required> Tôi đồng ý chia sẻ tên, email, ngành, kỹ năng và kinh nghiệm trong hồ sơ với doanh nghiệp nhận đơn.</label><button class="button primary">Ứng tuyển{{ ' demo' if detail.sample }}</button>
+    </form>
+    {% endif %}
+    {% elif not g.user %}<p><a class="button primary" href="{{ url_for('auth') }}">Đăng nhập để ứng tuyển</a></p>{% endif %}
+  </section>
+</div>
+{% else %}
+{{ heading('Tìm việc làm', 'Tìm vị trí theo ngành, khu vực hoặc kỹ năng của bạn.') }}
+<div class="tabs" aria-label="Chế độ xem">
+  {% for value,label in [('', 'Tất cả việc làm'), ('match','Gợi ý cho bạn'), ('saved','Việc đã lưu')] %}
+  <a class="{{ 'current' if mode == value }}" href="{{ url_for('jobs',mode=value) }}">{{ label }}</a>
+  {% endfor %}
+</div>
+<form class="filter panel" method="get">
+  <input type="hidden" name="mode" value="{{ mode }}">
+  <label>Từ khóa<input name="q" value="{{ term }}" placeholder="Ví dụ Frontend, Excel"></label>
+  <label>Nhóm ngành<select name="major"><option value="">Tất cả</option>{% for group in groups %}<option {{ 'selected' if group == major }}>{{ group }}</option>{% endfor %}</select></label>
+  <label>Địa điểm<input name="location" list="locations" value="{{ location }}" placeholder="Tất cả"><datalist id="locations">{% for place in locations %}<option value="{{ place }}">{% endfor %}</datalist></label>
+  <label>Hình thức<select name="kind"><option value="">Tất cả</option>{% for value in kinds %}<option {{ 'selected' if kind == value }}>{{ value }}</option>{% endfor %}</select></label>
+  <button class="button primary">Tìm việc</button>
+</form>
+{% if mode in ['match','saved'] and not g.user %}<p class="notice"><a href="{{ url_for('auth') }}">Đăng nhập</a> để dùng chức năng cá nhân hóa.</p>{% elif mode == 'match' and not g.profile %}<p class="notice">Bổ sung hồ sơ để hệ thống xếp hạng việc làm.</p>{% endif %}
+<p class="muted">{{ total }} kết quả{% if mode == 'match' %} · Điểm tương thích trên thang 100{% endif %}</p>
+<div class="jobgrid">{% for row in rows %}{{ job_card(row.item,saved,row.score) }}{% else %}<div class="panel">Chưa tìm thấy việc làm phù hợp với lựa chọn này.</div>{% endfor %}</div>
+{% if pages > 1 %}
+<nav class="pager" aria-label="Phân trang">
+{% if page > 1 %}<a class="button outline small" href="{{ url_for('jobs',q=term,major=major,location=location,kind=kind,mode=mode,page=page-1) }}">Trang trước</a>{% endif %}
+<span>Trang {{ page }} / {{ pages }}</span>
+{% if page < pages %}<a class="button outline small" href="{{ url_for('jobs',q=term,major=major,location=location,kind=kind,mode=mode,page=page+1) }}">Trang sau</a>{% endif %}
+</nav>
+{% endif %}
+{% endif %}
+{% endblock %}

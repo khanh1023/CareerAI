@@ -1,0 +1,120 @@
+{% extends 'base.html' %}
+{% from 'components.html' import heading, matching %}
+{% set titles = {'profile':'Hồ sơ cá nhân','assessment':'Trắc nghiệm RIASEC','careers':'Khám phá nghề nghiệp','cv':'Phân tích CV','applications':'Theo dõi ứng tuyển','roadmap':'Lộ trình học tập','chat':'Trợ lý hướng nghiệp'} %}
+{% block title %}{{ titles[view] }}{% endblock %}
+{% block main %}
+{% if view == 'profile' %}
+{{ heading(titles[view], 'Thông tin trong hồ sơ giúp CareerAI gợi ý nghề và việc làm.') }}
+<form method="post" class="panel formstack reading">
+  {{ token() }}
+  <div class="formgrid">
+    <label>Nhóm ngành<select name="major"><option value="">Chọn nhóm ngành</option>{% for group in groups %}<option {{ 'selected' if g.profile.get('major') == group }}>{{ group }}</option>{% endfor %}</select></label>
+    <label>Năm học<select name="year"><option value="">Chọn năm học</option>{% for year in ['Năm 1','Năm 2','Năm 3','Năm 4','Năm 5','Đã tốt nghiệp'] %}<option {{ 'selected' if g.profile.get('year') == year }}>{{ year }}</option>{% endfor %}</select></label>
+    <label>Địa điểm<input name="location" value="{{ g.profile.get('location','') }}" placeholder="Ví dụ Hà Nội" maxlength="120"></label>
+    <label>Kỹ năng<input name="skills" value="{{ g.profile.get('skills','') }}" placeholder="Ví dụ Python, Excel, SQL" maxlength="1000"></label>
+  </div>
+  {% for key in ['projects','experience','goal'] %}<label>{{ fields[key] }}<textarea name="{{ key }}" rows="3" maxlength="1000">{{ g.profile.get(key,'') }}</textarea></label>{% endfor %}
+  <div><button class="button primary">Lưu hồ sơ</button></div>
+</form>
+
+{% elif view == 'assessment' %}
+{{ heading(titles[view], 'Chọn mức độ bạn thích từng hoạt động. Kết quả mang tính tham khảo.') }}
+<div class="quiz-layout">
+  <form class="formstack" method="post" id="quiz">
+    {{ token() }}
+    {% for code, group in riasec.items() %}
+    <section class="panel questions"><h2>{{ code }} · {{ group[0] }}</h2>
+    {% for question in group[1] %}
+    {% set field = code ~ loop.index %}
+    <fieldset><legend>{{ question }}</legend><div class="scale">
+    {% for point in range(1,6) %}<label><input type="radio" name="{{ field }}" value="{{ point }}" {{ 'checked' if request.form.get(field) == point|string }} required><span>{{ point }}</span></label>{% endfor %}
+    </div></fieldset>
+    {% endfor %}</section>
+    {% endfor %}
+    <div><button class="button primary">Xem kết quả tư vấn</button></div>
+  </form>
+  <aside class="panel quizhelp"><h2>Thang đánh giá</h2><p>1 · Rất không thích<br>2 · Không thích<br>3 · Bình thường<br>4 · Thích<br>5 · Rất thích</p><p id="quiz-progress" aria-live="polite">Đã trả lời 0 / 30 câu</p></aside>
+</div>
+
+{% elif view == 'careers' %}
+{{ heading(titles[view], 'Tìm hiểu công việc và kỹ năng trong 10 nhóm ngành.') }}
+{% if g.profile.get('riasec') %}
+<section class="panel reading"><h2>Điểm sở thích RIASEC</h2>
+<div class="chart">
+{% for code, group in riasec.items() %}<div class="barrow"><span>{{ code }} · {{ group[0] }}</span><meter min="0" max="25" value="{{ g.profile.riasec[code] }}">{{ g.profile.riasec[code] }}</meter><b>{{ g.profile.riasec[code] }}/25</b></div>{% endfor %}
+</div><a href="{{ url_for('assessment') }}">Làm lại trắc nghiệm</a></section>
+{% elif g.user and g.user.role == 'student' %}
+<p class="notice"><a href="{{ url_for('assessment') }}">Làm trắc nghiệm RIASEC</a> để bổ sung điểm sở thích.</p>
+{% endif %}
+<div class="sectionhead section"><div><h2>{{ 'Top 5 nghề gợi ý' if g.user and g.user.role == 'student' and rows and rows[0].score is not none else 'Danh mục nghề' }}</h2><p>{% if g.user and g.user.role == 'student' %}Hệ thống phân bổ lại trọng số nếu thiếu thành phần. Điểm tương thích mang tính tham khảo.{% else %}Đăng nhập sinh viên để nhận gợi ý cá nhân hóa.{% endif %}</p></div>
+<form class="inlineform" method="get"><label class="sr-only" for="career-major">Nhóm ngành</label><select id="career-major" name="major"><option value="">Tất cả nhóm ngành</option>{% for group in groups %}<option {{ 'selected' if major == group }}>{{ group }}</option>{% endfor %}</select><button class="button outline">Lọc</button></form></div>
+<div class="results">
+{% for row in rows %}
+<article class="panel result"><div class="resulthead"><div><span class="category">{{ row.item.major }}</span><h3>{{ row.item.title }}</h3></div>{% if row.score is not none %}<span class="pill green matchscore">{{ row.score }}/100</span>{% endif %}</div>
+<p>{{ row.item.description }}</p>
+{% if row.score is not none %}{{ matching(row) }}{% else %}<div class="tags">{% for skill in split_skills(row.item.skills) %}<span class="pill subtle">{{ skill }}</span>{% endfor %}</div>{% endif %}
+{% if row.item.title in ['Kỹ thuật viên xét nghiệm','Hướng dẫn viên du lịch'] %}<p class="muted">Hãy kiểm tra bằng cấp, thẻ nghề hoặc điều kiện hành nghề áp dụng cho vị trí cụ thể.</p>{% endif %}
+<a href="{{ url_for('roadmap',career=row.item.id) }}">Xem lộ trình học tập</a></article>
+{% endfor %}
+</div>
+
+{% elif view == 'cv' %}
+{{ heading(titles[view], 'Tải CV lên để kiểm tra kỹ năng và kinh nghiệm có thể trích xuất.') }}
+<div class="detailgrid">
+<section class="panel"><h2>Tải CV</h2><form method="post" enctype="multipart/form-data" class="formstack">{{ token() }}
+  <input type="hidden" name="action" value="upload">
+  <label class="dropzone">{{ icon('▤','t-violet') }} Chọn tệp PDF hoặc DOCX<input type="file" name="cv_file" accept=".pdf,.docx" required><small>Tối đa 4 MB. PDF cần có văn bản.</small></label>
+  <label class="check"><input type="checkbox" name="consent" value="yes" required> Tôi đồng ý để CareerAI đọc tệp và lưu kết quả trích xuất vào tài khoản. Tệp gốc được xử lý trong phiên tải lên.</label>
+  <button class="button primary">Phân tích CV</button>
+</form></section>
+<section class="panel"><h2>Kết quả trích xuất</h2>
+{% if draft %}
+  <form method="post" class="formstack">{{ token() }}<input type="hidden" name="action" value="confirm">
+  <label>Kỹ năng<textarea name="skills" rows="3" maxlength="1000">{{ draft.skills }}</textarea></label>
+  <label>Dòng kinh nghiệm hoặc dự án<textarea name="experience" rows="4" maxlength="1000">{{ draft.experience }}</textarea></label>
+  <button class="button primary">Xác nhận và cập nhật hồ sơ</button></form>
+  <form method="post" class="spaced">{{ token() }}<button class="button outline" name="action" value="delete">Xóa kết quả CV</button></form>
+{% else %}<p class="muted">Kỹ năng và kinh nghiệm nhận diện được sẽ xuất hiện tại đây để bạn kiểm tra.</p>{% endif %}
+</section></div>
+{% if comparison %}<div class="section detailgrid">
+<section class="panel"><h2>Đối chiếu nghề</h2><h3>{{ comparison.item.title }}</h3>{{ matching(comparison) }}<a href="{{ url_for('roadmap',career=comparison.item.id) }}">Xem lộ trình</a></section>
+{% if job_comparison %}<section class="panel"><h2>Đối chiếu việc làm</h2><h3>{{ job_comparison.item.title }}</h3>{{ matching(job_comparison) }}<a href="{{ url_for('job',job_id=job_comparison.item.id) }}">Xem chi tiết vị trí</a></section>{% endif %}
+</div>{% endif %}
+
+{% elif view == 'roadmap' %}
+{{ heading(titles[view], 'Chọn nghề mục tiêu và lập kế hoạch thực hành theo kỹ năng yêu cầu.') }}
+<form class="panel inlineform" method="get"><label>Nghề mục tiêu<select name="career">{% for career in all_careers %}<option value="{{ career.id }}" {{ 'selected' if career.id == target.id }}>{{ career.title }}</option>{% endfor %}</select></label><button class="button primary">Xem lộ trình</button></form>
+<div class="detailgrid section">
+<section class="panel"><h2>{{ target.title }}</h2><p class="muted">Hoàn thành {{ completed|length }}/{{ steps|length }} kỹ năng</p>
+<progress max="{{ steps|length }}" value="{{ completed|length }}">{{ completed|length }}</progress>
+<form method="post" class="formstack spaced">{{ token() }}<input name="career" type="hidden" value="{{ target.id }}">
+{% for skill in steps %}<label class="roadstep check"><input type="checkbox" name="done" value="{{ skill }}" {{ 'checked' if skill in completed }}><span><b>{{ skill }}</b><small>{{ 'Ôn tập và bổ sung minh chứng' if skill in row.matched else 'Học nền tảng, thực hành qua bài tập và ghi lại kết quả' }}</small></span></label>{% endfor %}
+<div><button class="button primary">Lưu tiến độ</button></div></form></section>
+<aside class="panel"><h2>Tài nguyên học tập</h2>
+{% for source in sources %}{% if source[0] in ['Kỹ năng','Frontend','Dữ liệu','Python'] %}<p><a href="{{ source[4] }}" target="_blank" rel="noopener">{{ source[3] }}</a></p>{% endif %}{% endfor %}
+</aside></div>
+
+{% elif view == 'applications' %}
+{{ heading(titles[view], 'Xem phản hồi doanh nghiệp và quản lý các đơn đã gửi.') }}
+{% for item in applications %}<article class="panel approw"><div><h3>{{ item.job.title }}</h3><p>{{ item.job.company }} · {{ item.created.strftime('%d/%m/%Y') }}{% if item.job.sample %} · Tin mẫu{% endif %}</p></div><span class="pill">{{ statuses[item.status] }}</span>
+{% if item.status in ['sent','review','interview'] %}<form method="post">{{ token() }}<input type="hidden" name="id" value="{{ item.id }}"><button class="button small outline">Rút đơn</button></form>{% endif %}</article>
+{% else %}<section class="panel"><h2>Chưa có đơn ứng tuyển</h2><p class="muted">Khi gửi hồ sơ, bạn sẽ xem được trạng thái đơn tại đây.</p><a class="button primary" href="{{ url_for('jobs') }}">Tìm việc làm</a></section>{% endfor %}
+
+{% elif view == 'chat' %}
+{{ heading(titles[view], 'Hỏi về lựa chọn nghề, kỹ năng, chuẩn bị CV hoặc phỏng vấn.') }}
+<section class="panel reading">
+<div class="chat-start">{{ icon('✧','t-blue') }}<p>Bạn đang cần hỗ trợ điều gì?</p></div>
+{% if question %}
+<p class="bubble user">{{ question }}</p>
+<div class="bubble response">
+{% if result %}<b>{{ result[0] }}</b><p>{{ result[2] }}</p><a target="_blank" rel="noopener" href="{{ result[4] }}">{{ result[3] }}</a>
+{% else %}<p>Mình chưa tìm được tài liệu phù hợp trong kho tri thức CareerAI. Bạn có thể hỏi cụ thể hơn về một nghề, kỹ năng, CV hoặc phỏng vấn.</p>{% endif %}
+</div>
+{% else %}
+<div class="tags prompts">{% for prompt in ['Viết CV thực tập thế nào?', 'Nên học gì để làm Frontend?', 'Chuẩn bị phỏng vấn ra sao?'] %}
+<form method="post">{{ token() }}<button class="button small outline" name="question" value="{{ prompt }}">{{ prompt }}</button></form>{% endfor %}</div>
+{% endif %}
+<form method="post" class="inlineform chatbox">{{ token() }}<input name="question" aria-label="Câu hỏi" maxlength="400" placeholder="Nhập câu hỏi…" required><button class="button primary">Gửi</button></form>
+</section>
+{% endif %}
+{% endblock %}

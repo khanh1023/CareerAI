@@ -1,0 +1,75 @@
+{% extends 'base.html' %}
+{% from 'components.html' import heading %}
+{% block title %}{{ 'Doanh nghiệp' if view == 'company' else 'Quản trị' }}{% endblock %}
+{% block main %}
+{% if view == 'company' %}
+{{ heading('Trang doanh nghiệp', 'Quản lý tin tuyển dụng và cập nhật đơn ứng tuyển.') }}
+<div class="metrics"><a class="metric" href="#post">{{ icon('＋','t-blue') }}<div><small>Tin của doanh nghiệp</small><b>{{ jobs|length }}</b></div></a><a class="metric" href="#received">{{ icon('▤','t-green') }}<div><small>Đơn đã nhận</small><b>{{ applications|length }}</b></div></a></div>
+<div class="detailgrid">
+<section class="panel" id="post"><h2>{{ 'Sửa tin tuyển dụng' if editing else 'Đăng tin tuyển dụng' }}</h2>
+<form method="post" class="formstack">{{ token() }}
+<input type="hidden" name="action" value="job">{% if editing %}<input type="hidden" name="id" value="{{ editing.id }}">{% endif %}
+<label>Vị trí<input name="title" required maxlength="160" value="{{ editing.title if editing else '' }}"></label>
+<div class="formgrid">
+<label>Nhóm ngành<select name="major">{% for group in groups %}<option {{ 'selected' if editing and editing.major == group }}>{{ group }}</option>{% endfor %}</select></label>
+<label>Hình thức<select name="kind">{% for kind in kinds %}<option {{ 'selected' if editing and editing.kind == kind }}>{{ kind }}</option>{% endfor %}</select></label>
+<label>Địa điểm<input name="location" required maxlength="120" value="{{ editing.location if editing else '' }}"></label>
+<label>Hạn ứng tuyển<input name="deadline" type="date" min="{{ today.isoformat() }}" required value="{{ editing.deadline.isoformat() if editing else '' }}"></label>
+</div>
+<label>Kỹ năng<input name="skills" required maxlength="1000" value="{{ editing.skills if editing else '' }}"></label>
+<label>Mô tả<textarea name="description" required maxlength="2400" rows="4">{{ editing.description if editing else '' }}</textarea></label>
+<div><button class="button primary">Gửi duyệt</button>{% if editing %} <a class="button outline" href="{{ url_for('company',_anchor='post') }}">Hủy sửa</a>{% endif %}</div>
+</form></section>
+<section class="panel"><h2>Hồ sơ công ty</h2>
+<form method="post" class="formstack">{{ token() }}<input type="hidden" name="action" value="profile">
+<label>Tên công ty<input name="company_name" required maxlength="120" value="{{ g.profile.get('company_name',g.user.name) }}"></label>
+<label>Giới thiệu<textarea name="company_about" maxlength="1000" rows="4">{{ g.profile.get('company_about','') }}</textarea></label><div><button class="button outline">Lưu hồ sơ công ty</button></div></form>
+</section></div>
+<section class="panel section" id="received"><h2>Đơn đã nhận</h2>
+{% for item in applications %}
+<div class="listrow"><div><h3>{{ item.job.title }}</h3><p>{{ statuses[item.status] }} · {{ item.created.strftime('%d/%m/%Y') }}</p></div>
+{% if item.status != 'withdrawn' %}
+<details><summary>Xem hồ sơ ứng viên</summary><p><b>{{ item.snapshot.name }}</b><br>{{ item.snapshot.email }}</p>{% for key in ['major','skills','experience','projects'] %}{% if item.snapshot.get(key) %}<p><b>{{ fields[key] }}</b> {{ item.snapshot[key] }}</p>{% endif %}{% endfor %}</details>
+{% endif %}
+{% if transitions.get(item.status) %}<form class="inlineform" method="post">{{ token() }}<input type="hidden" name="id" value="{{ item.id }}"><input type="hidden" name="action" value="status"><select name="status" aria-label="Trạng thái mới">{% for next in transitions[item.status] %}<option value="{{ next }}">{{ statuses[next] }}</option>{% endfor %}</select><button class="button small outline">Cập nhật</button></form>{% endif %}
+</div>{% else %}<p class="muted">Chưa có đơn ứng tuyển.</p>{% endfor %}
+</section>
+<section class="panel section"><h2>Tin tuyển dụng của công ty</h2><div class="scrolllist">
+{% for item in jobs %}<div class="listrow"><div><b>{{ item.title }}</b><p>{{ item.kind }} · {{ item.location }} · {{ job_status[item.status] }}</p></div><div class="actions"><a class="button small outline" href="{{ url_for('company',edit=item.id,_anchor='post') }}">Sửa</a>
+{% if item.status != 'closed' %}<form method="post">{{ token() }}<input type="hidden" name="id" value="{{ item.id }}"><button class="button small outline" name="action" value="close">Đóng tin</button></form>{% endif %}</div></div>
+{% else %}<p class="muted">Chưa có tin tuyển dụng.</p>{% endfor %}</div></section>
+{% else %}
+{{ heading('Trang quản trị', 'Kiểm duyệt tin tuyển dụng và theo dõi dữ liệu hệ thống.') }}
+<div class="metrics">{% for label in ['Tài khoản','Tin đang mở','Đơn ứng tuyển'] %}<div class="metric">{{ icon('▦','t-blue') }}<div><small>{{ label }}</small><b>{{ counts[loop.index0] }}</b></div></div>{% endfor %}</div>
+<section class="panel"><h2>Tin chờ duyệt</h2>{% for item in jobs %}
+<div class="listrow"><div><h3>{{ item.title }}</h3><p>{{ item.company }} · {{ item.location }} · {{ item.deadline.strftime('%d/%m/%Y') }}</p><details><summary>Xem mô tả và kỹ năng</summary><p>{{ item.description }}</p><p>{{ item.skills }}</p></details></div>
+<form method="post" class="actions">{{ token() }}<input type="hidden" name="id" value="{{ item.id }}"><button class="button small primary" name="action" value="approve">Duyệt tin</button><button class="button small outline" name="action" value="close">Đóng tin</button></form></div>
+{% else %}<p class="muted">Hiện chưa có tin chờ duyệt.</p>{% endfor %}</section>
+<div class="detailgrid section">
+<section class="panel" id="directory"><h2>Danh mục nghề</h2><form class="inlineform" method="get" action="{{ url_for('admin',_anchor='directory') }}"><select name="career" aria-label="Chọn nghề">{% for career in careers %}<option value="{{ career.id }}" {{ 'selected' if edit_career and edit_career.id == career.id }}>{{ career.title }}</option>{% endfor %}</select><button class="button outline">Mở</button></form>
+{% if edit_career %}<form method="post" class="formstack spaced">{{ token() }}<input type="hidden" name="id" value="{{ edit_career.id }}"><input type="hidden" name="action" value="career">
+<label>Mô tả<textarea name="description" required maxlength="1800" rows="4">{{ edit_career.description }}</textarea></label><label>Kỹ năng<input name="skills" required maxlength="1000" value="{{ edit_career.skills }}"></label><button class="button primary">Lưu nghề</button></form>{% endif %}
+<details class="spaced"><summary>Từ điển kỹ năng</summary><p>{{ skills|length }} kỹ năng mặc định</p>
+<form class="formstack spaced" method="post">{{ token() }}<input type="hidden" name="action" value="skills">
+<label>Kỹ năng bổ sung<textarea name="extra_skills" maxlength="2500" rows="3" placeholder="Phân tách bằng dấu phẩy">{{ extra_skills|join(', ') }}</textarea></label><button class="button outline">Lưu kỹ năng bổ sung</button></form></details>
+<details class="spaced"><summary>30 câu RIASEC</summary>
+{% for code, group in riasec.items() %}
+<form class="formstack spaced" method="post">{{ token() }}<input type="hidden" name="action" value="questions"><input type="hidden" name="code" value="{{ code }}">
+<label>{{ code }} · {{ group[0] }}<textarea name="questions" rows="5" maxlength="1500" required>{{ group[1]|join('\n') }}</textarea></label><button class="button small outline">Lưu nhóm {{ code }}</button></form>
+{% endfor %}
+</details>
+<details class="spaced"><summary>Kho tri thức trợ lý</summary>
+{% for source in sources %}<details class="spaced"><summary>{{ source[0] }}</summary>
+<form class="formstack spaced" method="post">{{ token() }}<input type="hidden" name="action" value="source"><input type="hidden" name="id" value="{{ loop.index0 }}">
+<label>Chủ đề<input name="topic" value="{{ source[0] }}" maxlength="80" required></label>
+<label>Từ khóa<input name="keywords" value="{{ source[1] }}" maxlength="360" required></label>
+<label>Câu trả lời<textarea name="response" rows="4" maxlength="1400" required>{{ source[2] }}</textarea></label>
+<label>Tên nguồn<input name="citation" value="{{ source[3] }}" maxlength="120" required></label>
+<label>Liên kết nguồn<input type="url" name="link" value="{{ source[4] }}" maxlength="360" required></label>
+<button class="button small outline">Lưu mục tri thức</button></form></details>{% endfor %}
+</details></section>
+<section class="panel"><h2>Tài khoản gần đây</h2><div class="scrolllist">{% for user in users %}<div class="listrow"><div><b>{{ user.name }}</b><p>{{ user.email }}</p></div><span class="pill">{{ {'student':'Sinh viên','company':'Doanh nghiệp','admin':'Quản trị'}[user.role] }}</span>
+{% if user.role != 'admin' and not user.demo %}<form method="post">{{ token() }}<input type="hidden" name="id" value="{{ user.id }}"><button class="button small outline" name="action" value="account">{{ 'Khóa đăng nhập' if user.active else 'Mở đăng nhập' }}</button></form>{% endif %}</div>{% endfor %}</div></section>
+</div>
+{% endif %}
+{% endblock %}

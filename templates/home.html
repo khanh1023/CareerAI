@@ -1,0 +1,67 @@
+{% extends 'base.html' %}
+{% from 'components.html' import job_card %}
+{% block main %}
+<section class="intro">
+  <div class="introcopy">
+    <div class="eyebrow"><span>✦</span> KHÁM PHÁ TƯƠNG LAI NGHỀ NGHIỆP</div>
+    <h1>{% if g.user %}Chào {{ g.user.name }}!{% else %}Tìm hướng đi<br>phù hợp với bạn.{% endif %}</h1>
+    <p>Hiểu sở thích, nhận biết kỹ năng cần rèn luyện và tìm cơ hội việc làm phù hợp với hồ sơ của bạn.</p>
+    <div class="actions">
+      <a class="button white" href="{{ url_for('assessment') }}">Làm trắc nghiệm RIASEC</a>
+      <a class="button glass" href="{{ url_for('jobs') }}">Khám phá việc làm</a>
+    </div>
+  </div>
+  <div class="illustration" aria-hidden="true">
+    <span class="orbit one"></span><span class="orbit two"></span><span class="orbit three"></span>
+    <span class="twinkle a">✦</span><span class="twinkle b">✧</span><span class="twinkle c">✦</span>
+    <div class="compass"><div class="compass-rose"></div><span class="north">N</span><i></i></div>
+    <div class="floatcard first"><span>◎</span><b>Định hướng nghề</b></div>
+    <div class="floatcard second"><span>✓</span><b>Kỹ năng phù hợp</b></div>
+  </div>
+</section>
+
+{% if g.user %}
+<section class="metrics" aria-label="Tiến độ cá nhân">
+  <a href="{{ url_for('profile') }}" class="metric">{{ icon('♙','t-blue') }}<div><small>Hoàn thiện hồ sơ</small><b>{{ progress }}%</b></div></a>
+  <a href="{{ url_for('careers') }}" class="metric">{{ icon('◎','t-violet') }}<div><small>Nghề trong danh mục</small><b>{{ career_count }}</b></div></a>
+  <a href="{{ url_for('applications') }}" class="metric">{{ icon('◷','t-green') }}<div><small>Đơn ứng tuyển</small><b>{{ count }}</b></div></a>
+</section>
+{% elif demo_enabled %}
+<section class="demobar">
+  {{ icon('▦','t-blue') }}
+  <div><b>Trải nghiệm bản demo</b><small>Chọn vai trò để dùng dữ liệu mẫu.</small></div>
+  <div class="demoroles">
+    {% for role, label in [('student','Sinh viên'),('company','Doanh nghiệp'),('admin','Quản trị')] %}
+    <form action="{{ url_for('demo', account_role=role) }}" method="post">{{ token() }}<button class="button small {{ 'pale' if loop.first else 'outline' }}">{{ label }}</button></form>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+
+<section class="section">
+  <div class="sectionhead"><div><h2>Công cụ hướng nghiệp</h2><p>Từng bước chuẩn bị cho công việc đầu tiên.</p></div></div>
+  <div class="toolgrid">
+  {% for endpoint, mark, tone, title, desc, label in [
+    ('assessment','◎','t-blue','Trắc nghiệm RIASEC','Khám phá 6 nhóm sở thích nghề nghiệp qua 30 câu hỏi.','Bắt đầu trắc nghiệm'),
+    ('cv','▤','t-violet','Phân tích CV','Trích xuất kỹ năng từ CV PDF hoặc DOCX và đối chiếu với nghề.','Phân tích CV'),
+    ('roadmap','♧','t-green','Lộ trình học tập','Chọn nghề mục tiêu, bổ sung kỹ năng và theo dõi tiến độ.','Xem lộ trình')
+  ] %}
+    <article class="toolcard">{{ icon(mark,tone) }}<h3>{{ title }}</h3><p>{{ desc }}</p><a href="{{ url_for(endpoint) }}">{{ label }}</a></article>
+  {% endfor %}
+  </div>
+</section>
+
+{% if suggestions %}
+<section class="section">
+  <div class="sectionhead"><div><h2>Nghề gợi ý cho bạn</h2><p>Dựa trên thông tin trong hồ sơ sinh viên của bạn.</p></div><a class="button outline small" href="{{ url_for('careers') }}">Xem điểm thành phần</a></div>
+  <div class="toolgrid">
+  {% for row in suggestions %}<article class="jobcard"><span class="pill green">{{ row.score }}/100</span><h3>{{ row.item.title }}</h3><small>{{ row.item.major }}</small><a href="{{ url_for('roadmap',career=row.item.id) }}">Xem lộ trình</a></article>{% endfor %}
+  </div>
+</section>
+{% endif %}
+
+<section class="section">
+  <div class="sectionhead"><div><h2>Việc làm nổi bật</h2><p>{{ job_count }} vị trí đang hiển thị trên CareerAI.</p></div><a class="button outline small" href="{{ url_for('jobs') }}">Tất cả việc làm</a></div>
+  <div class="jobgrid">{% for item in jobs %}{{ job_card(item,saved) }}{% else %}<div class="panel">Chưa có tin tuyển dụng còn hạn.</div>{% endfor %}</div>
+</section>
+{% endblock %}

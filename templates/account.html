@@ -1,0 +1,28 @@
+{% extends 'base.html' %}
+{% block title %}Tài khoản{% endblock %}
+{% block main %}
+<div class="authwrap panel">
+  {{ icon('✦','t-blue') }}
+  {% if view == 'error' %}
+    <h1>{{ message }}</h1><a class="button primary" href="{{ url_for('home') }}">Về trang chủ</a>
+  {% else %}
+    <h1>{{ 'Tạo tài khoản' if mode == 'register' else 'Đăng nhập' }}</h1>
+    <form method="post" class="formstack">
+      {{ token() }}
+      {% if mode == 'register' %}
+      <label>Tên hiển thị<input name="name" maxlength="120" autocomplete="name" required></label>
+      <label>Vai trò<select name="role"><option value="student">Sinh viên</option><option value="company">Doanh nghiệp</option></select></label>
+      {% endif %}
+      <label>Email<input type="email" name="email" autocomplete="email" maxlength="160" required></label>
+      <label>Mật khẩu<input type="password" name="password" maxlength="128" {{ 'minlength=8' if mode == 'register' }} autocomplete="{{ 'new-password' if mode == 'register' else 'current-password' }}" required></label>
+      <button class="button primary">{{ 'Đăng ký' if mode == 'register' else 'Đăng nhập' }}</button>
+    </form>
+    {% if mode == 'register' %}
+    <p class="muted">Đã có tài khoản? <a href="{{ url_for('auth') }}">Đăng nhập</a></p>
+    {% else %}
+    <p class="muted">Chưa có tài khoản? <a href="{{ url_for('auth', mode='register') }}">Đăng ký</a></p>
+    {% if demo_enabled %}<div class="authdemo">{% for role, label in [('student','Sinh viên'),('company','Doanh nghiệp'),('admin','Quản trị')] %}<form action="{{ url_for('demo',account_role=role) }}" method="post">{{ token() }}<button class="button small outline">Demo {{ label|lower }}</button></form>{% endfor %}</div>{% endif %}
+    {% endif %}
+  {% endif %}
+</div>
+{% endblock %}
