@@ -12,6 +12,7 @@ from flask import Flask, abort, flash, g, redirect, render_template, request, se
 from sqlalchemy.exc import IntegrityError
 from werkzeug.security import check_password_hash, generate_password_hash
 
+from assistant_chat import career_question, cv_question, cv_reply, general_reply, local_time_reply
 from catalog import load_catalog
 from models import Application, Career, Content, Job, Saved, User, db
 from services import answer, normalize, parse_cv, rank as rank_entries, split_skills
@@ -347,8 +348,32 @@ def create_app(settings=None):
     @app.route("/tro-ly", methods=["GET", "POST"])
     def chat():
         question = request.form.get("question", "").strip()[:400]
-        result = answer(question, content("sources", sources)) if question else None
-        return render_template("student.html", view="chat", question=question, result=result)
+        mode = request.form.get("mode") or request.args.get("mode") or "auto"
+        draft = g.profile.get("cv") if g.user and g.user.role == "student" else None
+        reply, source, cv_link = None, None, None
+        if question:
+            if mode == "cv" or cv_question(question):
+                mode = "cv"
+                if draft:
+                    candidate = {**g.profile, "skills": draft["skills"], "experience": draft["experience"]}
+                    reply = cv_reply(question, draft, rank(candidate, Career.query.all(), careers=True), vocabulary)
+                elif not g.user or g.user.role == "student":
+                    reply = "Hãy đăng nhập bằng tài khoản sinh viên và tải CV lên để mình trả lời về hồ sơ của bạn."
+                    cv_link = url_for("cv") if g.user else url_for("auth")
+                else:
+                    reply = "Tính năng hỏi về CV cá nhân dùng tài khoản sinh viên."
+            else:
+                reply = local_time_reply(question)
+                if reply is None and career_question(question):
+                    source = answer(question, content("sources", sources))
+                    if source:
+                        reply = source[2]
+                if reply is None:
+                    reply = general_reply(question, request.headers.get("x-vercel-oidc-token") if is_vercel else None)
+                if reply is None:
+                    reply = "Trợ lý chưa trả lời được câu này. Bạn có thể thử lại hoặc hỏi về ngày giờ, nghề nghiệp hay CV."
+        return render_template("student.html", view="chat", question=question, reply=reply, source=source,
+                               chat_mode="cv" if mode == "cv" else "auto", has_cv=bool(draft), cv_link=cv_link)
 
     @app.route("/doanh-nghiep", methods=["GET", "POST"])
     @role("company")

@@ -73,6 +73,7 @@
   <label>Kỹ năng<textarea name="skills" rows="3" maxlength="1000">{{ draft.skills }}</textarea></label>
   <label>Dòng kinh nghiệm hoặc dự án<textarea name="experience" rows="4" maxlength="1000">{{ draft.experience }}</textarea></label>
   <button class="button primary">Xác nhận và cập nhật hồ sơ</button></form>
+  <p><a href="{{ url_for('chat', mode='cv') }}">Hỏi trợ lý về CV này</a></p>
   <form method="post" class="spaced">{{ token() }}<button class="button outline" name="action" value="delete">Xóa kết quả CV</button></form>
 {% else %}<p class="muted">Kỹ năng và kinh nghiệm nhận diện được sẽ xuất hiện tại đây để bạn kiểm tra.</p>{% endif %}
 </section></div>
@@ -101,20 +102,25 @@
 {% else %}<section class="panel"><h2>Chưa có đơn ứng tuyển</h2><p class="muted">Khi gửi hồ sơ, bạn sẽ xem được trạng thái đơn tại đây.</p><a class="button primary" href="{{ url_for('jobs') }}">Tìm việc làm</a></section>{% endfor %}
 
 {% elif view == 'chat' %}
-{{ heading(titles[view], 'Hỏi về lựa chọn nghề, kỹ năng, chuẩn bị CV hoặc phỏng vấn.') }}
+{{ heading(titles[view], 'Hỏi về hướng nghiệp, CV của bạn hoặc các chủ đề thường ngày.') }}
 <section class="panel reading">
 <div class="chat-start">{{ icon('✧','t-blue') }}<p>Bạn đang cần hỗ trợ điều gì?</p></div>
 {% if question %}
 <p class="bubble user">{{ question }}</p>
 <div class="bubble response">
-{% if result %}<b>{{ result[0] }}</b><p>{{ result[2] }}</p><a target="_blank" rel="noopener" href="{{ result[4] }}">{{ result[3] }}</a>
-{% else %}<p>Mình chưa tìm được tài liệu phù hợp trong kho tri thức CareerAI. Bạn có thể hỏi cụ thể hơn về một nghề, kỹ năng, CV hoặc phỏng vấn.</p>{% endif %}
+<p class="preserve">{{ reply }}</p>
+{% if source %}<a target="_blank" rel="noopener" href="{{ source[4] }}">{{ source[3] }}</a>{% endif %}
+{% if cv_link %}<a href="{{ cv_link }}">{{ 'Tải CV lên' if g.user else 'Đăng nhập để tải CV' }}</a>{% endif %}
 </div>
 {% else %}
-<div class="tags prompts">{% for prompt in ['Viết CV thực tập thế nào?', 'Nên học gì để làm Frontend?', 'Chuẩn bị phỏng vấn ra sao?'] %}
+<div class="tags prompts">{% for prompt in ['Hôm nay là thứ mấy?', 'Bây giờ là mấy giờ?', 'Viết CV thực tập thế nào?'] %}
 <form method="post">{{ token() }}<button class="button small outline" name="question" value="{{ prompt }}">{{ prompt }}</button></form>{% endfor %}</div>
 {% endif %}
-<form method="post" class="inlineform chatbox">{{ token() }}<input name="question" aria-label="Câu hỏi" maxlength="400" placeholder="Nhập câu hỏi…" required><button class="button primary">Gửi</button></form>
+<form method="post" class="formstack spaced">{{ token() }}
+  <label>Chủ đề<select name="mode"><option value="auto" {{ 'selected' if chat_mode == 'auto' }}>Hỏi đáp</option><option value="cv" {{ 'selected' if chat_mode == 'cv' }}>CV của tôi</option></select></label>
+  <div class="inlineform chatbox"><input name="question" aria-label="Câu hỏi" maxlength="400" placeholder="{{ 'Ví dụ: CV của tôi thiếu kỹ năng gì?' if chat_mode == 'cv' else 'Nhập câu hỏi…' }}" required><button class="button primary">Gửi</button></div>
+</form>
+{% if has_cv %}<p class="muted">Đã có kết quả trích xuất CV. Chọn <b>CV của tôi</b> để hỏi về kỹ năng, kinh nghiệm hoặc nghề phù hợp.</p>{% endif %}
 </section>
 {% endif %}
 {% endblock %}
