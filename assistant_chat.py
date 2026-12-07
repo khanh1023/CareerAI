@@ -3,7 +3,9 @@ import json
 import os
 import re
 from datetime import datetime, timedelta, timezone
+from decimal import Decimal, localcontext
 from urllib.error import URLError
+from urllib.parse import quote, urlencode
 from urllib.request import Request, urlopen
 
 from services import detect_skills, normalize, split_skills
@@ -103,7 +105,9 @@ def cv_reply(question, draft, recommendations, vocabulary):
 
 
 def general_reply(question, runtime_token=None):
-    token = os.getenv("AI_GATEWAY_API_KEY") or os.getenv("VERCEL_OIDC_TOKEN") or runtime_token
+    token = os.getenv("AI_GATEWAY_API_KEY")
+    if not token and os.getenv("CAREERAI_USE_AI_GATEWAY") == "1":
+        token = os.getenv("VERCEL_OIDC_TOKEN") or runtime_token
     if not token:
         return None
     payload = {
@@ -131,3 +135,74 @@ def general_reply(question, runtime_token=None):
         return (message.strip()[:2500] or None) if isinstance(message, str) else None
     except (URLError, TimeoutError, ValueError, KeyError, IndexError, TypeError):
         return None
+
+
+def calculate_reply(question):
+    simple = re.fullmatch(
+        r"(?:tinh\s+)?(-?\d{1,12}(?:[.,]\d{1,8})?)\s*([+\-−*/×÷x])\s*"
+        r"(-?\d{1,12}(?:[.,]\d{1,8})?)(?:\s*(?:=\s*(?:bao nhieu)?|bang bao nhieu))?[?!.]*",
+        normalize(question).strip(),
+    )
+    if not simple:
+        return None
+    left, sign, right = simple.groups()
+    x, y = (Decimal(part.replace(",", ".")) for part in (left, right))
+    with localcontext() as context:
+        context.prec = 24
+        if sign == "+":
+            answer = x + y
+        elif sign in "-−":
+            answer = x - y
+        elif sign in "*×x":
+            answer = x * y
+        elif y:
+            answer = x / y
+        else:
+            return "Phép chia cho 0 không xác định."
+    number = format(answer.normalize(), "f").replace(".", ",")
+    return f"Kết quả là {number}."
+
+
+def public_knowledge(question):
+    """Tra đoạn giới thiệu có nguồn tham khảo cho câu hỏi phổ thông."""
+    if "@" in question or re.search(r"\d(?:[ .-]?\d){8,}", question):
+        return None
+    topic = re.sub(r"^(?:tại sao|vì sao|ai là|hãy giải thích|cho tôi biết|giải thích)\s+",
+                   "", question.strip(), flags=re.IGNORECASE)
+    topic = re.sub(r"\s+(?:là gì|nghĩa là gì|như thế nào)[?! .]*$", "", topic, flags=re.IGNORECASE)
+    topic = topic.strip(" ?!.,")
+    if not topic:
+        return None
+    if re.search(r"\b(?:nuoc )?bien (?:lai )?(?:co vi )?man\b", normalize(topic)):
+        topic = "độ mặn của nước biển"
+    parameters = {
+        "action": "query", "generator": "search", "gsrsearch": topic, "gsrnamespace": 0, "gsrlimit": 4,
+        "prop": "extracts|pageprops", "ppprop": "disambiguation", "exintro": 1,
+        "explaintext": 1, "exlimit": 4, "exchars": 600, "format": "json", "formatversion": 2,
+    }
+    request = Request(
+        "https://vi.wikipedia.org/w/api.php?" + urlencode(parameters),
+        headers={"User-Agent": "CareerAI/1.0 (https://github.com/khanh1023/CareerAI)"},
+    )
+    try:
+        with urlopen(request, timeout=6) as response:
+            pages = json.load(response).get("query", {}).get("pages", [])
+    except (URLError, TimeoutError, ValueError):
+        return None
+    ignored = {"cua", "cac", "moi", "trong", "mot", "nhung", "gi", "co", "bao", "nhieu", "nhu", "the", "nao", "voi"}
+    terms = set(re.findall(r"\w+", normalize(topic))) - ignored
+    matches = []
+    for page in pages:
+        extract = (page.get("extract") or "").strip()
+        title = page.get("title", "")
+        if not extract or not title or "disambiguation" in page.get("pageprops", {}):
+            continue
+        title_terms = set(re.findall(r"\w+", normalize(title)))
+        excerpt_terms = set(re.findall(r"\w+", normalize(extract)))
+        if not (terms & title_terms) or len(terms & (title_terms | excerpt_terms)) < min(2, len(terms)):
+            continue
+        url = "https://vi.wikipedia.org/wiki/" + quote(title.replace(" ", "_"))
+        score = (len(terms & title_terms), len(terms & (title_terms | excerpt_terms)), -page.get("index", 99))
+        matches.append((score, (title, "", extract, "Nguồn tham khảo: Wikipedia tiếng Việt", url)))
+    best = max(matches, key=lambda match: match[0], default=None)
+    return best[1] if best else None
